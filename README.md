@@ -1,0 +1,122 @@
+# svo-benefits-api
+
+API-сервис для выдачи и администрирования льгот из PostgreSQL.
+
+## Стек
+- Python 3.12
+- FastAPI
+- SQLAlchemy 2
+- Alembic
+- PostgreSQL
+- Pydantic v2
+
+## Переменные окружения
+
+Скопируйте пример и поправьте под себя:
+
+```bash
+cp .env.example .env
+```
+
+Минимально важные переменные:
+- `DATABASE_URL`
+- `LLM_PROVIDER` (`proxyapi`, `openai` или `ollama`)
+- если `LLM_PROVIDER=proxyapi`: `PROXYAPI_API_KEY`, `PROXYAPI_MODEL`, `PROXYAPI_BASE_URL`
+- если `LLM_PROVIDER=openai`: `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL`
+- если `LLM_PROVIDER=ollama`: `OLLAMA_BASE_URL`, `OLLAMA_MODEL`
+
+## Импорт льгот из DOCX через ИИ
+
+Админ endpoint:
+
+`POST /api/v1/admin/benefits/import-docx-folder`
+
+Тело запроса:
+
+```json
+{
+  "folder_path": "D:/данные/Льготы"
+}
+```
+
+Поддерживаемая структура:
+
+```text
+Льготы/
+  Федеральные льготы/
+    1.docx
+    2.docx
+  Региональные льготы/
+    Республика Мордовия/
+      1.docx
+      2.docx
+    Донецкая Народная Республика/
+      1.docx
+      2.docx
+```
+
+Правила импорта:
+- каждый `.docx` читается и отправляется в ИИ для извлечения структуры льготы;
+- уровень (`federal`/`regional`) определяется по первой папке;
+- для региональных льгот регион берется из имени вложенной папки;
+- повторный импорт обновляет запись по `source_link` (относительный путь файла).
+
+Пример для ProxyAPI:
+- `LLM_PROVIDER=proxyapi`
+- `PROXYAPI_API_KEY=<ваш ключ>`
+- `PROXYAPI_BASE_URL=https://api.proxyapi.ru/openai/v1`
+- `PROXYAPI_MODEL=gpt-4o-mini`
+
+Пример для Ollama в Docker:
+- `LLM_PROVIDER=ollama`
+- `OLLAMA_BASE_URL=http://host.docker.internal:11434`
+- `OLLAMA_MODEL=second_constantine/yandex-gpt-5-lite:8b`
+
+Если видите ошибку про CUDA memory в Ollama:
+- `OLLAMA_NUM_GPU=0` (принудительно CPU)
+- или оставьте `OLLAMA_NUM_GPU=-1` и `OLLAMA_CPU_FALLBACK_ON_GPU_OOM=true` для авто-fallback.
+
+Логирование ответов модели в файлы:
+- `AI_RESPONSE_LOG_ENABLED=true`
+- `AI_RESPONSE_LOG_DIR=logs/ai_responses`
+
+## Браузерная админка документов
+
+Для менеджеров добавлена простая веб-админка сервиса:
+
+`http://localhost:8000/api/v1/admin/benefits/documents-ui`
+
+Что умеет:
+- загружать новый `.docx` документ;
+- заменять существующий документ по тому же имени;
+- импортировать один документ в БД сразу после загрузки;
+- импортировать уже существующий документ из списка;
+- запускать импорт всех документов из папки.
+
+Важно:
+- API-контейнер должен иметь доступ на запись к папке `BENEFITS_DOCS_ROOT`;
+- в `docker-compose.yml` папка с льготами примонтирована в `/data/benefits` без режима `read-only`.
+
+## Браузерная админка БД
+
+В `docker-compose` добавлен Adminer, это веб-интерфейс для PostgreSQL по аналогии с phpMyAdmin.
+
+Запуск:
+
+```bash
+docker compose up -d
+```
+
+Открыть в браузере:
+
+`http://localhost:8081`
+
+Параметры входа:
+- System: `PostgreSQL`
+- Server: `db`
+- Username: `postgres`
+- Password: `postgres`
+- Database: `benefits`
+
+Таблица с льготами:
+- `benefits`

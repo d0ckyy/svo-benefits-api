@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.coverage
+dist/
+build/
+.venv/
+.env
+.idea/
+.vscode/
+
+# alembic
+alembic/versions/*.pyc
+
+# docker
+*.log
