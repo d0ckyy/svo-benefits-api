@@ -25,6 +25,83 @@ cp .env.example .env
 - если `LLM_PROVIDER=openai`: `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL`
 - если `LLM_PROVIDER=ollama`: `OLLAMA_BASE_URL`, `OLLAMA_MODEL`
 
+## Получение списка льгот
+
+Публичный endpoint:
+
+`GET /api/v1/benefits`
+
+Пример запроса:
+
+```bash
+curl "http://localhost:8000/api/v1/benefits?limit=20&offset=0"
+```
+
+Примеры с фильтрами:
+
+```bash
+curl "http://localhost:8000/api/v1/benefits?level=regional&limit=50"
+curl "http://localhost:8000/api/v1/benefits?q=ипотека"
+curl "http://localhost:8000/api/v1/benefits?category=housing&region=Республика%20Мордовия"
+```
+
+Поддерживаемые query-параметры:
+- `limit`
+- `offset`
+- `q`
+- `category`
+- `level`
+- `role`
+- `serviceStatus`
+- `region`
+- `requiresDisability`
+- `requiresVeteranStatus`
+- `requiresInjury`
+- `requiresLoanOrCredit`
+- `requiresOwnHousing`
+- `minChildrenCount`
+- `propertyAny`
+
+Формат ответа:
+
+```json
+{
+  "items": [
+    {
+      "id": 123,
+      "title": "Ежемесячная денежная выплата",
+      "shortDescription": "Ежемесячная выплата для участника СВО при наличии права на федеральную меру поддержки.",
+      "fullDescription": "Подробное описание льготы, условий получения, ограничений и порядка оформления.",
+      "category": "financial",
+      "level": "federal",
+      "allowedRoles": ["participant"],
+      "allowedServiceStatuses": ["active", "veteran"],
+      "requiresDisability": false,
+      "requiresVeteranStatus": false,
+      "requiresInjury": false,
+      "requiresLoanOrCredit": false,
+      "requiresOwnHousing": false,
+      "minChildrenCount": 0,
+      "requiredPropertiesAny": [],
+      "requiredRegion": null,
+      "region": null,
+      "requiredDocuments": ["паспорт", "удостоверение участника СВО"],
+      "processingTime": "10 рабочих дней",
+      "sourceLink": "Федеральные/1.docx"
+    }
+  ],
+  "total": 1,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+Получение одной льготы по `id`:
+
+```bash
+curl "http://localhost:8000/api/v1/benefits/123"
+```
+
 ## Импорт льгот из DOCX через ИИ
 
 Админ endpoint:
