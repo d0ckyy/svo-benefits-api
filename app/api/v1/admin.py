@@ -12,6 +12,7 @@ from app.services.benefit_documents_admin import (
 )
 from app.services.csv_import import import_benefits_csv
 from app.services.docx_ai_import import import_benefits_docx_folder, import_benefits_docx_paths
+from app.services.pravo_import import import_pravo_document_url
 
 router = APIRouter(prefix="/benefits")
 
@@ -22,6 +23,12 @@ class ImportDocxFolderRequest(BaseModel):
 
 class ImportDocxFileRequest(BaseModel):
     relative_path: str = Field(..., min_length=1)
+
+
+class ImportPravoUrlRequest(BaseModel):
+    url: str = Field(..., min_length=1)
+    level: str = "federal"
+    region_hint: str | None = None
 
 
 @router.post("/import-csv")
@@ -49,6 +56,25 @@ def import_docx_folder(payload: ImportDocxFolderRequest, db: Session = Depends(g
         raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Docx import failed: {exc}") from exc
+
+
+@router.post("/import-pravo-url")
+def import_pravo_url(payload: ImportPravoUrlRequest, db: Session = Depends(get_db)) -> dict:
+    try:
+        return import_pravo_document_url(
+            db,
+            url=payload.url,
+            level=payload.level,
+            region_hint=payload.region_hint,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Pravo import failed: {exc}") from exc
 
 
 @router.get("/documents-ui", response_class=HTMLResponse)

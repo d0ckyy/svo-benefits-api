@@ -10,6 +10,8 @@ pydantic-settings==2.5.2
 
 python-dotenv==1.0.1
 python-multipart==0.0.9
+beautifulsoup4==4.12.3
+pypdf==5.4.0
 
 # dev / tests
 pytest==8.3.3

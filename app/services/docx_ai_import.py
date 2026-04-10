@@ -103,7 +103,7 @@ SYSTEM_PROMPT = """
 - `title` должен быть коротким, понятным, пользовательским названием льготы по смыслу документа, а не копией названия файла и не длинной цитатой из закона.
 - `short_description` должно быть настоящим кратким описанием для пользователя:
   кто может получить льготу, что именно предоставляется, и при каком ключевом условии.
-- `full_description` должно содержать подробное описание льготы по содержанию документа.
+- `full_description` должно содержать подробное описание льготы по содержанию документа и важные детали для пользователя, а также способ получения, если он описан.
 - Не возвращай заглушки вроде: "не указано", "неизвестно", "n/a", "unknown".
 - Не копируй длинные фрагменты документа в `title` и `short_description`.
 
@@ -750,6 +750,39 @@ def import_benefits_docx_paths(
     return result
 
 
+def import_benefit_source_text(
+    db: Session,
+    *,
+    source_text: str,
+    source_link: str,
+    source_name: str,
+    level: str,
+    region_hint: str | None = None,
+    extractor: BenefitExtractor | None = None,
+) -> dict:
+    text = source_text.strip()
+    if not text:
+        raise ValueError("Source text is empty")
+
+    extractor = extractor or build_default_extractor()
+    operation = _import_single_benefit_source(
+        db=db,
+        text=text,
+        source_name=source_name,
+        source_link=source_link,
+        level=level,
+        region_hint=region_hint,
+        extractor=extractor,
+    )
+    db.commit()
+    return {
+        "processed": 1,
+        "imported": 1 if operation == "imported" else 0,
+        "updated": 1 if operation == "updated" else 0,
+        "errors": [],
+    }
+
+
 def _import_benefits_docx_files(
     *,
     db: Session,
@@ -769,39 +802,19 @@ def _import_benefits_docx_files(
             text = read_docx_text(path)
             if not text.strip():
                 raise ValueError("Document is empty")
-
-            extracted = extractor.extract(
+            operation = _import_single_benefit_source(
+                db=db,
                 text=text,
-                source_path=source_link,
-                level_hint=level,
-                region_hint=region_hint,
-            )
-            payload = _normalize_payload(
-                source_file=path,
-                text=text,
-                extracted=extracted,
+                source_name=path.name,
+                source_link=source_link,
                 level=level,
                 region_hint=region_hint,
-                source_link=source_link,
+                extractor=extractor,
             )
-
-            with db.begin_nested():
-                obj = db.execute(select(Benefit).where(Benefit.source_link == source_link)).scalars().first()
-                operation = ""
-                if obj is None:
-                    benefit_id = _make_deterministic_id(db=db, source_link=source_link)
-                    obj = Benefit(id=benefit_id, **payload)
-                    db.add(obj)
-                    operation = "imported"
-                else:
-                    _apply_payload(obj, payload)
-                    operation = "updated"
-
-                db.flush()
-                if operation == "imported":
-                    imported += 1
-                elif operation == "updated":
-                    updated += 1
+            if operation == "imported":
+                imported += 1
+            elif operation == "updated":
+                updated += 1
 
         except Exception as exc:
             errors.append(f"{path}: {exc}")
@@ -813,6 +826,47 @@ def _import_benefits_docx_files(
         "updated": updated,
         "errors": errors,
     }
+
+
+def _import_single_benefit_source(
+    *,
+    db: Session,
+    text: str,
+    source_name: str,
+    source_link: str,
+    level: str,
+    region_hint: str | None,
+    extractor: BenefitExtractor,
+) -> str:
+    extracted = extractor.extract(
+        text=text,
+        source_path=source_link,
+        level_hint=level,
+        region_hint=region_hint,
+    )
+    payload = _normalize_payload(
+        source_file=Path(source_name),
+        text=text,
+        extracted=extracted,
+        level=level,
+        region_hint=region_hint,
+        source_link=source_link,
+    )
+
+    with db.begin_nested():
+        obj = db.execute(select(Benefit).where(Benefit.source_link == source_link)).scalars().first()
+        operation = ""
+        if obj is None:
+            benefit_id = _make_deterministic_id(db=db, source_link=source_link)
+            obj = Benefit(id=benefit_id, **payload)
+            db.add(obj)
+            operation = "imported"
+        else:
+            _apply_payload(obj, payload)
+            operation = "updated"
+
+        db.flush()
+        return operation
 
 
 def read_docx_text(path: Path) -> str:

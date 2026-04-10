@@ -4,7 +4,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import get_settings
 from app.db.base import Base
-from app.db.models import benefit  # noqa: F401  (ensure model is imported)
+from app.db.models import benefit, sanatorium  # noqa: F401  (ensure model is imported)
 
 config = context.config
 

@@ -295,6 +295,39 @@ def build_documents_admin_html() -> str:
           </div>
         </form>
         <div id="status" class="status"></div>
+
+        <div style="height:1px; background:var(--line); margin:18px 0;"></div>
+
+        <h2>Импорт со страницы закона</h2>
+        <form id="pravo-form">
+          <div class="field">
+            <label for="pravo_url">Ссылка на страницу</label>
+            <input
+              id="pravo_url"
+              name="pravo_url"
+              type="url"
+              placeholder="http://publication.pravo.gov.ru/document/0001202504210021"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="pravo_level">Уровень льготы</label>
+            <select id="pravo_level" name="pravo_level">
+              <option value="federal">Федеральная</option>
+              <option value="regional">Региональная</option>
+            </select>
+          </div>
+
+          <div class="field" id="pravo-region-field" style="display:none;">
+            <label for="pravo_region">Регион</label>
+            <input id="pravo_region" name="pravo_region" placeholder="Например, Республика Мордовия" />
+          </div>
+
+          <div class="actions">
+            <button type="submit">Импортировать по ссылке</button>
+          </div>
+        </form>
       </section>
 
       <section class="card">
@@ -328,9 +361,14 @@ def build_documents_admin_html() -> str:
 
   <script>
     const uploadForm = document.getElementById("upload-form");
+    const pravoForm = document.getElementById("pravo-form");
     const levelInput = document.getElementById("level");
     const regionField = document.getElementById("region-field");
     const regionInput = document.getElementById("region");
+    const pravoUrlInput = document.getElementById("pravo_url");
+    const pravoLevelInput = document.getElementById("pravo_level");
+    const pravoRegionField = document.getElementById("pravo-region-field");
+    const pravoRegionInput = document.getElementById("pravo_region");
     const fileNameInput = document.getElementById("file_name");
     const fileInput = document.getElementById("file");
     const overwriteInput = document.getElementById("overwrite");
@@ -358,6 +396,15 @@ def build_documents_admin_html() -> str:
       regionInput.required = isRegional;
       if (!isRegional) {
         regionInput.value = "";
+      }
+    }
+
+    function syncPravoRegionField() {
+      const isRegional = pravoLevelInput.value === "regional";
+      pravoRegionField.style.display = isRegional ? "block" : "none";
+      pravoRegionInput.required = isRegional;
+      if (!isRegional) {
+        pravoRegionInput.value = "";
       }
     }
 
@@ -433,6 +480,24 @@ def build_documents_admin_html() -> str:
       setStatus("success", "Импорт всех документов завершен.<br>" + JSON.stringify(payload, null, 2));
     }
 
+    async function importFromPravoUrl() {
+      setStatus("info", "Импортируется льгота со страницы закона...<br>");
+      const response = await fetch("./import-pravo-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: pravoUrlInput.value.trim(),
+          level: pravoLevelInput.value,
+          region_hint: pravoRegionInput.value.trim() || null
+        })
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.detail || "Не удалось импортировать льготу со страницы<br>");
+      }
+      setStatus("success", "Импорт по ссылке завершен.<br>" + JSON.stringify(payload, null, 2));
+    }
+
     function fillFormFromPath(relativePath) {
       const parts = relativePath.split("/");
       if (!parts.length) return;
@@ -482,6 +547,18 @@ def build_documents_admin_html() -> str:
       syncRegionField();
     });
 
+    pravoForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      clearStatus();
+
+      try {
+        await importFromPravoUrl();
+        await loadDocuments();
+      } catch (error) {
+        setStatus("error", error.message || String(error));
+      }
+    });
+
     body.addEventListener("click", async (event) => {
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
@@ -520,6 +597,7 @@ def build_documents_admin_html() -> str:
     });
 
     levelInput.addEventListener("change", syncRegionField);
+    pravoLevelInput.addEventListener("change", syncPravoRegionField);
     fileInput.addEventListener("change", () => {
       if (!fileNameInput.value && fileInput.files.length) {
         fileNameInput.value = fileInput.files[0].name;
@@ -527,6 +605,7 @@ def build_documents_admin_html() -> str:
     });
 
     syncRegionField();
+    syncPravoRegionField();
     loadDocuments().catch((error) => {
       setStatus("error", error.message || String(error));
       body.innerHTML = '<tr><td colspan="6" class="muted">Не удалось загрузить список документов.</td></tr>';
